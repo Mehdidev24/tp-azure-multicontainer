@@ -1,0 +1,92 @@
+# ============================================================
+#  docker-compose.yml – Test LOCAL (développement)
+#  TP Azure App Service – Multi-conteneur
+# ============================================================
+#
+#  Démarrage : docker compose up --build
+#  Arrêt     : docker compose down
+#  Logs      : docker compose logs -f
+#
+#  Accès :
+#    Frontend : http://localhost:3000
+#    API      : http://localhost:5000
+#    Health   : http://localhost:5000/health
+# ============================================================
+
+version: "3.8"
+
+services:
+
+  # ── Service 1 : Frontend React (Nginx) ─────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        REACT_APP_API_URL: ""   # Vide = proxy Nginx vers api:5000
+    container_name: tp-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - tp-network
+
+  # ── Service 2 : API Node.js ─────────────────────────────
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: tp-api
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=development
+      - PORT=5000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - tp-network
+
+  # ── Service 3 : Redis ───────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: tp-redis
+    ports:
+      - "6379:6379"
+    command: redis-server /usr/local/etc/redis/redis.conf
+    volumes:
+      - redis-data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - tp-network
+
+# ── Volumes persistants ─────────────────────────────────
+volumes:
+  redis-data:
+    driver: local
+
+# ── Réseau interne ──────────────────────────────────────
+networks:
+  tp-network:
+    driver: bridge

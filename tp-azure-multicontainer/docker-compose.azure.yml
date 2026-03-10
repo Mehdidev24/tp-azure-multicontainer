@@ -1,0 +1,57 @@
+# ============================================================
+#  docker-compose.azure.yml – DÉPLOIEMENT AZURE APP SERVICE
+#  TP Azure App Service – Multi-conteneur
+# ============================================================
+#
+#  ⚠️  Ce fichier est utilisé UNIQUEMENT pour Azure App Service.
+#  Les images doivent être pré-buildées et poussées sur ACR.
+#
+#  Différences vs docker-compose.yml local :
+#    - Pas de directive "build:" (Azure ne peut pas builder)
+#    - Images depuis ACR (pas Docker Hub)
+#    - Pas de bind mounts locaux
+#    - Réseau bridge simple (pas de nom personnalisé)
+#    - Variables d'env gérées par App Settings Azure
+#
+#  Pour déployer :
+#    az webapp config container set \
+#      --name webapp-multi-[initiales] \
+#      --resource-group rg-tp-multicontainer \
+#      --multicontainer-config-type compose \
+#      --multicontainer-config-file docker-compose.azure.yml
+# ============================================================
+
+version: "3.8"
+
+services:
+
+  frontend:
+    image: acrtp[INITIALES].azurecr.io/frontend:v1
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=
+    depends_on:
+      - api
+
+  api:
+    image: acrtp[INITIALES].azurecr.io/api:v1
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:
